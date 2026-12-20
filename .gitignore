@@ -2,3 +2,4 @@ target/
 *.wasm
 .env
 node_modules/
+dist/

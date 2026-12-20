@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "example-analyzer",
+          "version": "0.0.1",
+          "rules": [
+            { "id": "unprotected-admin", "properties": { "security-severity": "9.1" } },
+            { "id": "unchecked-arithmetic", "defaultConfiguration": { "level": "error" } },
+            { "id": "dead-code", "defaultConfiguration": { "level": "note" } },
+            { "id": "style-nit", "defaultConfiguration": { "level": "none" } }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "unprotected-admin",
+          "message": { "text": "set_admin can be called without require_auth" },
+          "locations": [{ "physicalLocation": { "artifactLocation": { "uri": "src/lib.rs" }, "region": { "startLine": 42 } } }]
+        },
+        {
+          "ruleId": "unprotected-admin",
+          "message": { "text": "upgrade can be called without require_auth" },
+          "locations": [{ "physicalLocation": { "artifactLocation": { "uri": "src/lib.rs" }, "region": { "startLine": 90 } } }]
+        },
+        {
+          "ruleId": "unchecked-arithmetic",
+          "message": { "text": "balance + amount may overflow" },
+          "locations": [{ "physicalLocation": { "artifactLocation": { "uri": "src/token.rs" }, "region": { "startLine": 17 } } }]
+        },
+        {
+          "ruleId": "dead-code",
+          "message": { "text": "helper is never used" },
+          "locations": [{ "physicalLocation": { "artifactLocation": { "uri": "src/util.rs" }, "region": { "startLine": 3 } } }]
+        },
+        {
+          "ruleId": "style-nit",
+          "message": { "text": "prefer snake_case" },
+          "locations": [{ "physicalLocation": { "artifactLocation": { "uri": "src/util.rs" }, "region": { "startLine": 8 } } }]
+        },
+        {
+          "ruleId": "storage-ttl",
+          "message": { "text": "persistent entry TTL is never extended" },
+          "properties": { "security-severity": 5.5 }
+        }
+      ]
+    }
+  ]
+}
