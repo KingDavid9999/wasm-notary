@@ -1,0 +1,28 @@
+{
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": { "driver": { "name": "example-analyzer", "version": "0.0.1" } },
+      "results": [
+        {
+          "ruleId": "unchecked-transfer",
+          "message": { "text": "withdraw does not check the caller" },
+          "properties": { "security-severity": "9.5" },
+          "locations": [{ "physicalLocation": { "artifactLocation": { "uri": "src/lib.rs" }, "region": { "startLine": 14 } } }]
+        },
+        {
+          "ruleId": "unvalidated-admin",
+          "level": "error",
+          "message": { "text": "admin address stored without validation" },
+          "locations": [{ "physicalLocation": { "artifactLocation": { "uri": "src/lib.rs" }, "region": { "startLine": 19 } } }]
+        },
+        {
+          "ruleId": "unprotected-migration",
+          "message": { "text": "migration has no auth" },
+          "properties": { "security-severity": "9.0" },
+          "locations": [{ "physicalLocation": { "artifactLocation": { "uri": "src/lib.rs" }, "region": { "startLine": 23 } } }]
+        }
+      ]
+    }
+  ]
+}

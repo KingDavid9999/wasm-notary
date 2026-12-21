@@ -1,0 +1,10 @@
+{
+  "report_hash": "fcf15af89c3663ae9f413698e013e562912ebf2c7b7953b8843eb17f8082aa91",
+  "ruleset": "wn-builtin-0.1+reach-0.1",
+  "critical": 0,
+  "high": 0,
+  "medium": 0,
+  "low": 0,
+  "reachable_high_plus": 0,
+  "report_uri": ""
+}

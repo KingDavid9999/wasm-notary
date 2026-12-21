@@ -22,6 +22,8 @@ export interface Finding {
   startLine?: number;
   /** Filled in by the reachability analysis; "unknown" until then. */
   reachability: Reachability;
+  /** Why the analysis reached its verdict (entry point, call path, or reason it is unknown). */
+  reachabilityNote?: string;
 }
 
 export interface ParsedSarif {
