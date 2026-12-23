@@ -1,11 +1,10 @@
 #!/usr/bin/env node
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseSarif, type Finding, type Severity } from "./sarif.js";
-import { buildReport, sha256Hex, type BuiltReport } from "./report.js";
-import { analyzeReachability } from "./reachability.js";
-import { loadManifests, loadRustSources } from "./sources.js";
-import { BUILTIN_RULESET, BUILTIN_TOOL, runBuiltinRules } from "./rules.js";
+import type { Severity } from "./sarif.js";
+import { sha256Hex, type BuiltReport } from "./report.js";
+import { buildScan, writeReport } from "./scan.js";
+import { BUILTIN_RULESET } from "./rules.js";
 
 const USAGE = `wasm-notary scanner
 
@@ -16,6 +15,7 @@ Usage:
 scan    runs the built-in checks and the reachability analysis on a contract's Rust source
         (nothing to install). Add --sarif to include another tool's findings.
 report  turns a tool's SARIF file into a report; add --source to get reachability.
+verify  checks a deployed contract against the on-chain registry (node dist/cli.js verify --help).
 
 Options:
   --source <dir>          Rust source root (required for scan; enables reachability for report)
@@ -84,15 +84,8 @@ function parseOverrides(flags: Map<string, string[]>): Record<string, Severity> 
   return overrides;
 }
 
-function applyOverrides(findings: Finding[], overrides: Record<string, Severity>): Finding[] {
-  return findings.map((f) => (overrides[f.ruleId] ? { ...f, severity: overrides[f.ruleId] as Severity } : f));
-}
-
 function emit(built: BuiltReport, outDir: string): void {
-  mkdirSync(outDir, { recursive: true });
-  // Write the canonical string exactly: no trailing newline, so sha256(file) === report_hash.
-  writeFileSync(join(outDir, "report.full.json"), built.canonical, "utf8");
-  writeFileSync(join(outDir, "report.contract.json"), JSON.stringify(built.contract, null, 2) + "\n", "utf8");
+  writeReport(built, outDir);
 
   const c = built.contract;
   const full = built.full;
@@ -133,40 +126,31 @@ function run(argv: string[]): number {
 
   const sarifPath = one(flags, "--sarif", command === "report");
   const sourceDir = one(flags, "--source", command === "scan");
-  const ruleset =
-    one(flags, "--ruleset", command === "report") ?? `${BUILTIN_RULESET}+reach-0.1${sarifPath ? "+sarif" : ""}`;
+  if (command === "report") one(flags, "--ruleset", true); // report needs an explicit label
   const wasmHash = resolveWasmHash(flags);
   const outDir = one(flags, "--out-dir", false) ?? ".";
   const uri = one(flags, "--uri", false);
   const stripPrefix = one(flags, "--strip-prefix", false);
   const overrides = parseOverrides(flags);
 
-  let findings: Finding[] = [];
-  const tools: string[] = [];
-
-  if (sarifPath) {
-    const parsed = parseSarif(readFileSync(sarifPath, "utf8"), { severityOverrides: overrides, stripPrefix });
-    findings = parsed.findings;
-    tools.push(...parsed.tools);
-  }
-
-  let analysis;
-  if (sourceDir) {
-    const sources = loadRustSources(sourceDir);
-    if (sources.length === 0) throw new Error(`No .rs files found under ${sourceDir}`);
-    if (command === "scan") {
-      findings = [...applyOverrides(runBuiltinRules({ sources, manifests: loadManifests(sourceDir) }), overrides), ...findings];
-      tools.unshift(BUILTIN_TOOL);
-    }
-    ({ findings, analysis } = analyzeReachability(findings, sources));
-  }
-
-  emit(buildReport({ findings, tools, ruleset, wasmHash, reportUri: uri, analysis }), outDir);
+  const built = buildScan({
+    sourceDir,
+    sarifPath,
+    builtin: command === "scan",
+    wasmHash,
+    ruleset: one(flags, "--ruleset", false),
+    uri,
+    stripPrefix,
+    overrides,
+  });
+  emit(built, outDir);
   return 0;
 }
 
 try {
-  process.exitCode = run(process.argv.slice(2));
+  const argv = process.argv.slice(2);
+  // verify is loaded on demand so scan and report never load the Stellar SDK.
+  process.exitCode = argv[0] === "verify" ? await (await import("./verify-cli.js")).runVerify(argv.slice(1)) : run(argv);
 } catch (err) {
   console.error(`Error: ${err instanceof Error ? err.message : String(err)}`);
   process.exitCode = 1;

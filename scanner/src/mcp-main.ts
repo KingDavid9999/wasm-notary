@@ -1,0 +1,17 @@
+#!/usr/bin/env node
+/** Starts the MCP server over stdio. Configuration comes from environment variables. */
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { Networks, rpc } from "@stellar/stellar-sdk";
+import { createChainReader } from "./chain.js";
+import { createServer } from "./mcp.js";
+import { DEFAULT_REGISTRY, DEFAULT_RPC } from "./verify-cli.js";
+
+const env = process.env;
+const server = createServer({
+  root: env["WASM_NOTARY_ROOT"] || process.cwd(),
+  registryId: env["WASM_NOTARY_REGISTRY"] || DEFAULT_REGISTRY,
+  trustedAttesters: (env["WASM_NOTARY_TRUSTED_ATTESTERS"] ?? "").split(",").map((s) => s.trim()).filter(Boolean),
+  chain: createChainReader(new rpc.Server(env["WASM_NOTARY_RPC_URL"] || DEFAULT_RPC), env["WASM_NOTARY_NETWORK_PASSPHRASE"] || Networks.TESTNET),
+});
+
+await server.connect(new StdioServerTransport());

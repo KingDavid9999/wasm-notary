@@ -1,0 +1,13 @@
+{
+  "servers": {
+    "wasm-notary": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["${workspaceFolder}/scanner/dist/mcp-main.js"],
+      "env": {
+        "WASM_NOTARY_ROOT": "${workspaceFolder}",
+        "WASM_NOTARY_TRUSTED_ATTESTERS": "GBBE25THTDSKVCB4MOH37VMEI2YI5O7MJVH7GS3LHJDW5ITQWPAYSBEZ"
+      }
+    }
+  }
+}

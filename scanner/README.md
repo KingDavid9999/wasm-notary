@@ -18,6 +18,34 @@ Outputs:
 - `report.full.json`: the full report, written byte-for-byte as hashed. `sha256(file)` equals the on-chain `report_hash`, so anyone can verify it.
 - `report.contract.json`: the `Report` struct for the registry's `attest` function.
 
+## Verify a deployed contract
+
+    node dist/cli.js verify --contract <C...> --attester <G...> [--report report.full.json]
+
+Reads the wasm hash the contract is running right now, then looks up what each attester **you** name recorded for that exact hash in the registry. It is read-only: nothing is signed or submitted. There is no default trusted attester.
+
+With `--report`, it also checks that the file hashes to the on-chain `report_hash` and is about that wasm.
+
+Exit codes, for agents and CI: `0` attested with no reachable high/critical findings, `2` not attested by your attesters, `3` reachable high/critical findings reported, `4` report file does not match, `1` error. An attestation is what an attester recorded, not proof that the contract is safe.
+
+## MCP server (for AI agents)
+
+    npm run build
+    node dist/mcp-main.js
+
+Tools: `scan_contract`, `get_attestation`, `verify_contract`. Example client entry (adjust the paths):
+
+    {
+      "command": "node",
+      "args": ["/path/to/wasm-notary/scanner/dist/mcp-main.js"],
+      "env": {
+        "WASM_NOTARY_ROOT": "/path/to/wasm-notary",
+        "WASM_NOTARY_TRUSTED_ATTESTERS": "G..."
+      }
+    }
+
+The server holds no keys and submits nothing. It only reads and writes inside `WASM_NOTARY_ROOT`. The registry (`WASM_NOTARY_REGISTRY`) and RPC URL (`WASM_NOTARY_RPC_URL`) come from the environment, not from the agent, and when a trusted list is set the agent cannot add attesters.
+
 ## Built-in checks
 
 Heuristics over a token-level view of the source and the call graph. They catch common mechanical mistakes; they do not prove anything. Expect false positives and false negatives (for example, storage handles passed around in variables, or auth done in a way the checks do not know about).
@@ -53,7 +81,7 @@ Example:
 
 ## Status and assumptions
 
-- Zero runtime dependencies. Requires Node 22.12+.
+- `scan` and `report` use no runtime libraries. `verify` and the MCP server use pinned libraries (Stellar SDK, MCP SDK, zod); `axios` is overridden to a patched release. Requires Node 22.12+.
 - SARIF ingestion is tested on hand-written samples in `fixtures/`, not on real analyzer output yet.
 - `fixtures/vulnerable` is a deliberately vulnerable contract used to test the built-in checks.
 - Severity mapping (security-severity score, then SARIF level) is an assumption; override per rule with `--override rule=severity`.
