@@ -1,99 +1,98 @@
 # wasm-notary
 
-**Verifiable, on-chain records of automated security checks for Soroban contracts, bound to the contract's wasm hash.** Built for Stellar Hacks: Full Orbit.
+**AI agents that can only pay code that has been checked.** Built on Soroban for Stellar Hacks: Full Orbit.
 
-Scan a contract's source, hash the report, record the result on Stellar, and let anyone (including an AI agent) check what was recorded for the exact code a deployed contract is running.
+An agent's funds sit in a vault contract. It pays another contract only if the code that contract is running **right now** has a clean attestation from someone the owner trusts. If the payee upgrades, the clearance is gone until the new code is checked.
 
 > An attestation says "attester X ran ruleset R on wasm hash H and got this result". It is **not** proof that a contract is safe, and it complements audits rather than replacing them.
 
 ## The problem
 
-In a December 2026 snapshot of the [Stellar Ecosystem Database](https://github.com/lumenloop/stellar-ecosystem-db), 58 of 998 listed projects had a recorded audit (audit data from [Soroban Security](https://sorobansecurity.com)), while 441 had pushed code to GitHub in the past year. Not every listed project ships contracts and the audit data may be incomplete, but most builders have nothing a user or agent can check. Audit reports are documents; this adds a small machine-readable record for automated checks.
+Agents on Stellar can now hold wallets and pay for services. Spending caps and allowlists limit how much and whom, but an allowlisted contract can be upgraded to different code at the same address. In a December 2026 snapshot of the [Stellar Ecosystem Database](https://github.com/lumenloop/stellar-ecosystem-db), 58 of 998 listed projects had a recorded audit (audit data from [Soroban Security](https://sorobansecurity.com)); not every listed project ships contracts and the data may be incomplete.
 
-## Who it is for
+## Live on testnet
 
-- **Contract developers** who want to show which checks ran against their deployed code.
-- **AI agents and apps** that want a signal before calling a contract.
-- **Reviewers and auditors** who want to publish results under their own address.
+One run of `demo/run.mjs`:
 
-## Try it (no keys, no wallet)
+| Step | Result | Evidence |
+|---|---|---|
+| Agent pays the unchecked service | refused `NotAttested` | rejected in simulation, no transaction |
+| Version 1 scanned and attested | 0 reachable high/critical | [attest](https://stellar.expert/explorer/testnet/tx/55ee04b89efa7de7d863c215a2fbf516f3b4c4811f494589b44ef822d51fa87f) |
+| Agent pays 10 XLM | **paid** | [payment](https://stellar.expert/explorer/testnet/tx/4775b079b466ea988bf129f66ff21ac720b667f4685a2491f63f73d94d8cf2a2) |
+| Service upgrades to version 2 | next payment refused `NotAttested` | [upgrade](https://stellar.expert/explorer/testnet/tx/17d4757a28ef1e01495349cc7dbb0b1ec3d64842cfd0ba536b41a41bd8b94d63) |
+| Version 2 (planted missing-auth bug) scanned and attested | refused `FindingsReported` | [attest](https://stellar.expert/explorer/testnet/tx/55ddb2a271d286cd27d5a630ce689c48f218b2fe785850015b54e584c3bbca28) |
 
-Needs Node 22.12+.
+![Terminal output of the demo run](docs/demo-run.png)
+
+| Contract | ID |
+|---|---|
+| Attestation registry | [`CAG2SEREBRTRZB4RSUARBCTHBNDSDPKK66HURM7NMPEEHMOFKHIQ6KJ7`](https://lab.stellar.org/r/testnet/contract/CAG2SEREBRTRZB4RSUARBCTHBNDSDPKK66HURM7NMPEEHMOFKHIQ6KJ7) |
+| Agent vault (gate) from that run | [`CDDH7CN6UAYKBBLIKNHE7RT3RZQSSWPTGZ4BQREEWKIVISQDFD7NK4YR`](https://lab.stellar.org/r/testnet/contract/CDDH7CN6UAYKBBLIKNHE7RT3RZQSSWPTGZ4BQREEWKIVISQDFD7NK4YR) |
+| Demo service from that run | [`CDTAPXZNANIFKIT2XG5RFLVQXE3NTNE6B76XVL7QKFNWUUJ6DEJJOCYG`](https://lab.stellar.org/r/testnet/contract/CDTAPXZNANIFKIT2XG5RFLVQXE3NTNE6B76XVL7QKFNWUUJ6DEJJOCYG) |
+
+## How to run
+
+**Setup:** Node 22.12+, Rust 1.91+ with the `wasm32v1-none` target, and [Stellar CLI](https://developers.stellar.org/docs/tools/cli). No keys or funds of your own: the demo creates and funds fresh testnet identities (they are saved in your Stellar CLI config).
 
     git clone https://github.com/KingDavid9999/wasm-notary
-    cd wasm-notary/scanner
-    npm install
-    npm run build
+    cd wasm-notary
+    rustup target add wasm32v1-none
+    stellar contract build
+    cd scanner && npm install && npm run build && cd ..
 
-**1. Verify the deployed registry** (live testnet read):
+**Start the demo:**
+
+    node demo/run.mjs
+
+Optional environment variables: `STELLAR_BIN` (path to the CLI), `WASM_NOTARY_REGISTRY` (another registry contract).
+
+### Check without the CLI or Rust
+
+Only Node is needed. From `scanner/`, after `npm install && npm run build`:
 
     node dist/cli.js verify --contract CAG2SEREBRTRZB4RSUARBCTHBNDSDPKK66HURM7NMPEEHMOFKHIQ6KJ7 --attester GBBE25THTDSKVCB4MOH37VMEI2YI5O7MJVH7GS3LHJDW5ITQWPAYSBEZ --report ../reports/registry/report.full.json
 
-Expect `report file: matches` and `ATTESTED`.
-
-**2. Reproduce the report hash** from source:
-
-    node dist/cli.js scan --source ../contracts/registry --wasm-hash c36c0c4e0d9eb9710377f9e2a895d8a1932422665c41a82bddda3bc923a2065e --out-dir out
-
-Expect `report_hash: fcf15af89c3663ae9f413698e013e562912ebf2c7b7953b8843eb17f8082aa91`, the value recorded on-chain.
-
-**3. See it find problems** in a deliberately vulnerable fixture (the all-zero hash is a placeholder):
-
     node dist/cli.js scan --source fixtures/vulnerable --wasm-hash 0000000000000000000000000000000000000000000000000000000000000000 --out-dir out
 
-## On testnet
-
-| What | Value |
-|---|---|
-| Registry contract | [`CAG2SEREBRTRZB4RSUARBCTHBNDSDPKK66HURM7NMPEEHMOFKHIQ6KJ7`](https://lab.stellar.org/r/testnet/contract/CAG2SEREBRTRZB4RSUARBCTHBNDSDPKK66HURM7NMPEEHMOFKHIQ6KJ7) |
-| Registry wasm hash | `c36c0c4e0d9eb9710377f9e2a895d8a1932422665c41a82bddda3bc923a2065e` |
-| Deploy transaction | [`2ae508e6…1948`](https://stellar.expert/explorer/testnet/tx/2ae508e6bb6947c52b2bd963420d1c0e5e88349f5dcd7c9064f64369d4961948) |
-| Scan attestation | [`0d3d7924…ea24`](https://stellar.expert/explorer/testnet/tx/0d3d79249b72fd13ff157ee150e0e34931325941bbcd9bab0105a9123134ea24) |
-
-The attested contract is the registry itself and the attester is the project's own key, so this demonstrates the mechanism, not an independent review.
+The first reads testnet and should print `ATTESTED` with `report file: matches`. The second finds the problems planted in a deliberately vulnerable contract.
 
 ## How it works
 
-1. **Scan** (`scanner/`): six built-in heuristics, plus reachability analysis that marks each finding `reachable`, `unreachable` or `unknown`, with the call path as evidence. SARIF 2.1.0 from other tools can be merged in.
-2. **Hash**: the report is serialized canonically; `sha256(report.full.json)` is the on-chain `report_hash`.
-3. **Attest** (`contracts/registry`): a Soroban contract stores one record per (wasm hash, attester) and emits an event. The attester must authorize.
-4. **Verify**: read the wasm hash a contract is running now, then look up what attesters *you* choose recorded for it.
+1. **Scan** (`scanner/`): six built-in Soroban checks plus reachability analysis that marks each finding `reachable`, `unreachable` or `unknown`, with the call path. SARIF 2.1.0 from other tools can be merged in.
+2. **Attest** (`contracts/registry`): the report's SHA-256 and finding counts are stored per (wasm hash, attester). The attester must authorize.
+3. **Gate** (`contracts/gate`): at payment time the vault reads the payee's wasm hash and asks the registry. It refuses if no trusted attester has a record, if it is too old, if any trusted attester reports a reachable high/critical finding, if the payee is not a Wasm contract, or if a per-payment or daily cap would be exceeded. The owner sets attesters and limits and can withdraw at any time.
 
-Rules, severities and the reachability method are documented in [scanner/README.md](scanner/README.md).
+Rules and the reachability method: [scanner/README.md](scanner/README.md).
 
 ## For AI agents (MCP)
 
-`scan_contract`, `get_attestation` and `verify_contract` are exposed over MCP. `.vscode/mcp.json` configures it for VS Code: run `npm install && npm run build` in `scanner/`, start the server, and ask in agent mode:
+`scan_contract`, `get_attestation` and `verify_contract` are exposed over MCP. `.vscode/mcp.json` configures VS Code: build the scanner, start the server, and ask in agent mode:
 
 > Use the wasm-notary verify_contract tool to verify contract CAG2SEREBRTRZB4RSUARBCTHBNDSDPKK66HURM7NMPEEHMOFKHIQ6KJ7
 
-![An agent verifying the contract through MCP](docs/agent-verify.png)
+![An agent verifying a contract through MCP](docs/agent-verify.png)
 
-The server holds no keys, only touches files inside its root, takes the registry and RPC URL from the environment, and will not trust attesters outside a configured list.
-
-## Attest your own contract
-
-Needs [Stellar CLI](https://developers.stellar.org/docs/tools/cli) and a funded testnet identity (here `dev`). From `scanner/`:
-
-    node dist/cli.js scan --source <contract dir> --wasm <contract.wasm> --out-dir out
-    stellar contract invoke --id CAG2SEREBRTRZB4RSUARBCTHBNDSDPKK66HURM7NMPEEHMOFKHIQ6KJ7 --source dev --network testnet -- attest --attester dev --wasm_hash <printed hash> --report-file-path out/report.contract.json
+The MCP server holds no keys, reads and writes only inside its root, and will not trust attesters outside a configured list. It does not make payments; the vault is called directly.
 
 ## Tests
 
-    cd scanner && npm test                      # 91 tests
-    cargo test -p attestation-registry          # 11 tests, Rust 1.91+ (from the repo root)
+    cargo test                       # 11 registry + 7 gate
+    cd scanner && npm test           # 92 scanner and MCP tests
 
 ## Limits and unfinished work
 
-- The checks are heuristics over source text, with false positives and false negatives. Reachability is name-based and deliberately over-approximate; it does not see macro-generated code or crates whose source is not supplied.
-- Nothing proves a given wasm was built from the scanned source. The attester asserts that link.
-- SARIF import is tested with hand-written samples only, not real analyzer output.
-- Not built: x402 pay-per-scan and smart-account spending limits for agents.
-- Attestations are persistent entries extended for about 60 days (assuming 5 s ledgers); anyone can call `bump` to extend them. Testnet can be reset, which would remove them.
+- The vault enforces whom the owner chooses to believe. In the demo the attester is the demo's own key.
+- Nothing proves a wasm was built from the scanned source; the attester asserts that.
+- Only the payee's own code is checked, not the contracts it calls.
+- The checks are heuristics with false positives and negatives. Reachability is name-based and conservative.
+- SARIF import is tested with hand-written samples only.
+- The contracts are unaudited. Testnet only.
+- Not built: x402 payments.
+- Attestations are persistent entries extended for about 60 days (assuming 5 s ledgers); anyone can call `bump`.
 
 ## Related work
 
-The author also maintains [AuditGate](https://github.com/KingDavid9999/auditgate), a pre-audit readiness CLI. No code from it is used here.
+Other Stellar projects scan Soroban contracts and record results on-chain, or cap what agent wallets can spend. This project connects the two: the payment itself depends on the record for the payee's current code. The author also maintains [AuditGate](https://github.com/KingDavid9999/auditgate); no code from it is used here.
 
 ## License
 
