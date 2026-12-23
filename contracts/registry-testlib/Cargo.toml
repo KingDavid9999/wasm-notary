@@ -1,0 +1,18 @@
+# Test-only wrapper: compiles the registry's source as a plain Rust library so other
+# contracts' tests can run against the real code. It is never deployed.
+# (Adding "rlib" to the registry itself would also build a native DLL, which fails to
+# link on Windows with MinGW: "export ordinal too large".)
+[package]
+name = "attestation-registry-testlib"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+path = "../registry/src/lib.rs"
+crate-type = ["rlib"]
+test = false
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
