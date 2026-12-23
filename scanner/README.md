@@ -52,7 +52,7 @@ Heuristics over a token-level view of the source and the call graph. They catch 
 
 | Rule | Severity | Flags |
 |---|---|---|
-| `wn/unprotected-upgrade` | critical | `update_current_contract_wasm` reachable from an entry point with no `require_auth` on the path |
+| `wn/unprotected-upgrade` | critical | `update_current_contract` / `update_current_contract_wasm` reachable from an entry point with no `require_auth` on the path |
 | `wn/missing-auth` | high | an entry point that writes storage with no `require_auth` in it or anything it references |
 | `wn/reinitializable` | high | an `initialize`-style entry point that writes storage with no `has`/`get` existence check |
 | `wn/ttl-not-extended` | medium | persistent storage written with no `extend_ttl` in the function or what it references |

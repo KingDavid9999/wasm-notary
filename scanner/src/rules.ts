@@ -8,7 +8,7 @@
  * For deeper analysis, feed a real analyzer's SARIF output to the same pipeline.
  *
  * Rules:
- *   wn/unprotected-upgrade      critical  update_current_contract_wasm reachable from an entry point with no require_auth
+ *   wn/unprotected-upgrade      critical  a contract upgrade call reachable from an entry point with no require_auth
  *   wn/missing-auth             high      entry point writes storage with no require_auth in it or anything it references
  *   wn/reinitializable          high      initialize-style entry point writes storage with no existence check
  *   wn/ttl-not-extended         medium    persistent storage written with no extend_ttl in the function or what it references
@@ -23,6 +23,8 @@ export const BUILTIN_TOOL = "wasm-notary-builtin@0.1";
 export const BUILTIN_RULESET = "wn-builtin-0.1";
 
 const AUTH_NAMES = ["require_auth", "require_auth_for_args"];
+/** SDK 30 deprecates the first name in favour of the second; both replace the contract code. */
+const UPGRADE_CALLS = ["update_current_contract_wasm", "update_current_contract"];
 const INIT_NAMES = new Set(["initialize", "initialise", "init", "setup"]);
 
 function hasIdent(toks: Tok[], names: string[]): boolean {
@@ -79,13 +81,13 @@ function checkEntryPoints(graph: CallGraph, out: Collector): void {
 
     if (!authed) {
       for (const f of closure) {
-        for (const tok of anyCalls(f.body, ["update_current_contract_wasm"])) {
+        for (const tok of anyCalls(f.body, UPGRADE_CALLS)) {
           out.add(
             "wn/unprotected-upgrade",
             "critical",
             f.file,
             tok.line,
-            `update_current_contract_wasm is reachable from entry point ${entry.qualified} without any require_auth call`,
+            `A contract upgrade call is reachable from entry point ${entry.qualified} without any require_auth call`,
           );
         }
       }

@@ -1,0 +1,16 @@
+{
+  "ran_at": "2026-12-23T23:01:27.653Z",
+  "registry": "CAG2SEREBRTRZB4RSUARBCTHBNDSDPKK66HURM7NMPEEHMOFKHIQ6KJ7",
+  "vault": "CDDH7CN6UAYKBBLIKNHE7RT3RZQSSWPTGZ4BQREEWKIVISQDFD7NK4YR",
+  "service": "CDTAPXZNANIFKIT2XG5RFLVQXE3NTNE6B76XVL7QKFNWUUJ6DEJJOCYG",
+  "attester": "GCSTUYVMI27SJV34MF5T4ZKHYEHP775ENOOOJ5NA6AYOZ2AGJH3NW2X4",
+  "v1_wasm": "f9f7e3d4bd43a2792d6708e7d01b497ac597a7c24ae6f5fc862fd4aa4ed0cd5f",
+  "v2_wasm": "129360a292e9295fafc94fa4e6ed94e6a3f62156757c010ff8dd3e4574e36f6b",
+  "transactions": {
+    "fund": "https://stellar.expert/explorer/testnet/tx/8dd94a8b610a17009c73b1096df30edc0d1d6cd6005da2832a4d7fb641a940fd",
+    "attestV1": "https://stellar.expert/explorer/testnet/tx/55ee04b89efa7de7d863c215a2fbf516f3b4c4811f494589b44ef822d51fa87f",
+    "paid": "https://stellar.expert/explorer/testnet/tx/4775b079b466ea988bf129f66ff21ac720b667f4685a2491f63f73d94d8cf2a2",
+    "upgrade": "https://stellar.expert/explorer/testnet/tx/17d4757a28ef1e01495349cc7dbb0b1ec3d64842cfd0ba536b41a41bd8b94d63",
+    "attestV2": "https://stellar.expert/explorer/testnet/tx/55ddb2a271d286cd27d5a630ce689c48f218b2fe785850015b54e584c3bbca28"
+  }
+}

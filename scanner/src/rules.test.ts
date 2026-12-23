@@ -110,6 +110,13 @@ test("unprotected-upgrade: found through a helper, and cleared by require_auth a
   assert.deepEqual(rules(guarded), []);
 });
 
+test("unprotected-upgrade: also catches SDK 30's update_current_contract", () => {
+  const code = wrap(`    pub fn upgrade(env: Env, hash: BytesN<32>) {
+        env.deployer().update_current_contract(ContractExecutable::Wasm(hash));
+    }`);
+  assert.deepEqual(rules(code), ["wn/unprotected-upgrade"]);
+});
+
 // ---- re-initialization ----------------------------------------------------
 
 test("reinitializable: initialize that writes storage with no existence check is flagged", () => {
