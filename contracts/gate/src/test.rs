@@ -40,6 +40,7 @@ fn world() -> World {
         registry: registry_id.clone(),
         token: token.clone(),
         attesters: Vec::from_array(&env, [attester.clone(), second.clone()]),
+        min_attestations: 1,
         per_payment: 100,
         per_day: 150,
         max_age: 30 * DAY,
@@ -143,4 +144,44 @@ fn only_the_agent_can_pay() {
     w.env.set_auths(&[]);
     assert!(w.gate.try_pay(&w.payee, &10).is_err());
     assert_eq!(balance(&w, &w.payee), 0);
+}
+
+fn current_policy(w: &World) -> Policy {
+    w.env
+        .as_contract(&w.gate.address, || policy(&w.env))
+}
+
+fn require(w: &World, min: u32) {
+    let mut p = current_policy(w);
+    p.min_attestations = min;
+    w.gate.set_policy(&p);
+}
+
+#[test]
+fn quorum_needs_that_many_different_attesters() {
+    let w = world();
+    require(&w, 2);
+    attest(&w, &w.attester, 0);
+    attest(&w, &w.attester, 0); // the same attester again does not count twice
+    assert_eq!(w.gate.try_pay(&w.payee, &10), Err(Ok(Error::QuorumNotMet)));
+    attest(&w, &w.second, 0);
+    w.gate.pay(&w.payee, &10);
+    assert_eq!(balance(&w, &w.payee), 10);
+}
+
+#[test]
+fn invalid_policies_are_rejected() {
+    let w = world();
+    let good = current_policy(&w);
+    let mut zero = good.clone();
+    zero.min_attestations = 0;
+    let mut too_many = good.clone();
+    too_many.min_attestations = 3;
+    let mut duplicated = good.clone();
+    duplicated.attesters = Vec::from_array(&w.env, [w.attester.clone(), w.attester.clone()]);
+    duplicated.min_attestations = 2;
+    for bad in [zero, too_many, duplicated] {
+        assert!(w.gate.try_set_policy(&bad).is_err());
+    }
+    assert_eq!(current_policy(&w).min_attestations, 1);
 }

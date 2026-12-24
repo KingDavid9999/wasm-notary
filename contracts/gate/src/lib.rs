@@ -7,7 +7,7 @@
 //! safe: it enforces the owner's choice of whom to believe.
 
 use soroban_sdk::{
-    contract, contractclient, contracterror, contractevent, contractimpl, contracttype, token,
+    contract, contractclient, contracterror, contractevent, contractimpl, contracttype, panic_with_error, token,
     Address, BytesN, Env, Executable, String, Vec,
 };
 
@@ -49,6 +49,9 @@ pub enum Error {
     OverPaymentCap = 5,
     OverDailyCap = 6,
     BadAmount = 7,
+    /// Some clean attestations, but fewer than the owner requires.
+    QuorumNotMet = 8,
+    InvalidPolicy = 9,
 }
 
 #[contracttype]
@@ -59,6 +62,8 @@ pub struct Policy {
     pub registry: Address,
     pub token: Address,
     pub attesters: Vec<Address>,
+    /// How many different attesters must each have a fresh, clean record.
+    pub min_attestations: u32,
     pub per_payment: i128,
     pub per_day: i128,
     /// Oldest attestation accepted, in seconds.
@@ -94,8 +99,17 @@ fn policy(env: &Env) -> Policy {
     env.storage().instance().get(&DataKey::Policy).unwrap()
 }
 
-/// The clearance rule. Any trusted attester reporting a reachable high/critical finding
-/// vetoes, even if another reports the same code as clean.
+/// A duplicated attester would count twice toward the quorum, so it is rejected.
+fn check_policy(env: &Env, p: &Policy) {
+    let n = p.attesters.len();
+    let duplicated = (0..n).any(|i| (i + 1..n).any(|j| p.attesters.get(i) == p.attesters.get(j)));
+    if duplicated || p.min_attestations == 0 || p.min_attestations > n {
+        panic_with_error!(env, Error::InvalidPolicy);
+    }
+}
+
+/// The clearance rule. `min_attestations` trusted attesters need a fresh clean record, and
+/// any trusted attester reporting a reachable high/critical finding vetoes.
 fn clearance(env: &Env, p: &Policy, payee: &Address) -> Result<BytesN<32>, Error> {
     let hash = match payee.executable() {
         Some(Executable::Wasm(h)) => h,
@@ -103,7 +117,7 @@ fn clearance(env: &Env, p: &Policy, payee: &Address) -> Result<BytesN<32>, Error
     };
     let registry = RegistryClient::new(env, &p.registry);
     let now = env.ledger().timestamp();
-    let mut fresh = false;
+    let mut fresh = 0u32;
     let mut stale = false;
     for attester in p.attesters.iter() {
         if let Some(rec) = registry.get(&hash, &attester) {
@@ -111,22 +125,27 @@ fn clearance(env: &Env, p: &Policy, payee: &Address) -> Result<BytesN<32>, Error
                 return Err(Error::FindingsReported);
             }
             if now.saturating_sub(rec.timestamp) <= p.max_age {
-                fresh = true;
+                fresh += 1;
             } else {
                 stale = true;
             }
         }
     }
-    match (fresh, stale) {
-        (true, _) => Ok(hash),
-        (false, true) => Err(Error::Stale),
-        _ => Err(Error::NotAttested),
+    if fresh >= p.min_attestations {
+        Ok(hash)
+    } else if stale {
+        Err(Error::Stale)
+    } else if fresh > 0 {
+        Err(Error::QuorumNotMet)
+    } else {
+        Err(Error::NotAttested)
     }
 }
 
 #[contractimpl]
 impl NotaryGate {
     pub fn __constructor(env: Env, policy: Policy) {
+        check_policy(&env, &policy);
         env.storage().instance().set(&DataKey::Policy, &policy);
     }
 
@@ -191,6 +210,7 @@ impl NotaryGate {
     /// Owner replaces the policy (rotate the agent, change trust or limits).
     pub fn set_policy(env: Env, new_policy: Policy) {
         policy(&env).owner.require_auth();
+        check_policy(&env, &new_policy);
         env.storage().instance().set(&DataKey::Policy, &new_policy);
     }
 }

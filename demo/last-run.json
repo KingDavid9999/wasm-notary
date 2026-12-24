@@ -1,16 +1,20 @@
 {
-  "ran_at": "2026-12-24T06:28:53.843Z",
+  "ran_at": "2026-12-24T20:43:42.881Z",
   "registry": "CAG2SEREBRTRZB4RSUARBCTHBNDSDPKK66HURM7NMPEEHMOFKHIQ6KJ7",
-  "vault": "CANQTXMAB3NK6YNCTANZZL7GI3XKM5W2KMC4H4P7YBA3MHWUXW46XJM7",
-  "service": "CA4H34VJYXASATPP2HUMJ3FF2ZRE3WWN52BYXST7XXP4ZFH3TXMARZDT",
-  "attester": "GCAGKKSLZ6INTBH7PMZS66TXFBNZWIHVYFUZFFHXP2RTJE76FYHLTEF6",
+  "vault": "CADS73ZMEYKVE6Q2CVWYKELV52KOM32P2BC4CNXO26MCVL3UZNPEKEZT",
+  "service": "CDXXSRUVSQWCMSALYXCZLBBWENPODVWA3SB5AFGD5PGLPVOXSJMDDDKI",
+  "attesters": [
+    "GBFLJ5J35F2JT3X7QXKZST7T333GNZXCSCNQH64G564SVQK24CF6SS4C",
+    "GCKZJ7URDSREGDZTX7OXGUZ4GZLA36HSZWDSOBJUQQ52IULQJHRAFIUE"
+  ],
   "v1_wasm": "f9f7e3d4bd43a2792d6708e7d01b497ac597a7c24ae6f5fc862fd4aa4ed0cd5f",
   "v2_wasm": "129360a292e9295fafc94fa4e6ed94e6a3f62156757c010ff8dd3e4574e36f6b",
   "transactions": {
-    "fund": "https://stellar.expert/explorer/testnet/tx/8f6c4c0898da62bea0616422854126b72cca7599900b76b3bea767f416d66ffe",
-    "attestV1": "https://stellar.expert/explorer/testnet/tx/430559a3d83b498359138c7ae59d0e553d4aa7a90026b8efb92ec61bc658bad3",
-    "paid": "https://stellar.expert/explorer/testnet/tx/d22d19cf93e9b66c2a7d8f433dd9f9ca6b67e7e6ad0573ec4a4817b2e33d99f9",
-    "upgrade": "https://stellar.expert/explorer/testnet/tx/4cd64ef925daeffb38f2ced2c738a10de88dc8e05cec6a1971b10292ac4b5faf",
-    "attestV2": "https://stellar.expert/explorer/testnet/tx/400f7dd90db0bc89b2cbedda7b54e215e63e736a44bea97d95343bcbc7e87f85"
+    "fund": "https://stellar.expert/explorer/testnet/tx/e8dede7479d9817086a698a39984c9a91c224d0c6e8359761cce2a8d7cee23ba",
+    "attestV1": "https://stellar.expert/explorer/testnet/tx/3d7db4adc1f78ba07702672b8560687b9b9eee3bb1244f8d68b6a02796dea7ed",
+    "attestV1Second": "https://stellar.expert/explorer/testnet/tx/0c4fadd6aa1e166fefd90e0de47191e2ad30f34d2afd7e46f8681f3f5f916128",
+    "paid": "https://stellar.expert/explorer/testnet/tx/03c085dade48d29d50d699cdde0dd23d8c87f7fc1e2fdbc2aaaf70df63bcc3c0",
+    "upgrade": "https://stellar.expert/explorer/testnet/tx/cfa89b1f3ab1b4274d0f48711ae0f168067aed8fb34b33d48c95c1a0b39cffa5",
+    "attestV2": "https://stellar.expert/explorer/testnet/tx/b14537d0c037b98fca79d7a44e9609e42a22eca9502a1b353668276585600f21"
   }
 }

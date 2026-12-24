@@ -47,11 +47,12 @@ for (const file of [wasm("notary_gate"), wasm("demo_payee"), wasm("demo_payee_v2
 mkdirSync(join(root, out), { recursive: true });
 
 const stamp = Date.now().toString(36);
-const [owner, attester, agent] = ["owner", "attester", "agent"].map((r) => `wn-${r}-${stamp}`);
+const [owner, attester, second, agent] = ["owner", "attester", "second", "agent"].map((r) => `wn-${r}-${stamp}`);
 
-step("Creating and funding an owner, an attester and an agent");
+step("Creating and funding an owner, two attesters and an agent");
 const ownerAddr = identity(owner);
 const attesterAddr = identity(attester);
+const secondAddr = identity(second);
 const agentAddr = identity(agent);
 const token = stellar(["contract", "id", "asset", "--asset", "native", ...NET]).out;
 
@@ -65,7 +66,8 @@ writeFileSync(
     agent: agentAddr,
     registry: REGISTRY,
     token,
-    attesters: [attesterAddr],
+    attesters: [attesterAddr, secondAddr],
+    min_attestations: 2,
     per_payment: PAYMENT,
     per_day: "500000000",
     max_age: 2592000,
@@ -95,13 +97,13 @@ function scanSource(dir, wasmHash, opts) {
   );
 }
 
-function scanAndAttest(dir, wasmHash) {
+function scanAndAttest(dir, wasmHash, who = [attester, attesterAddr]) {
   const outDir = join(out, dir);
   scanSource(dir, wasmHash);
   const full = JSON.parse(readFileSync(join(root, outDir, "report.full.json"), "utf8"));
   const report = JSON.parse(readFileSync(join(root, outDir, "report.contract.json"), "utf8"));
-  const r = invoke(REGISTRY, attester, [
-    "attest", "--attester", attesterAddr, "--wasm_hash", full.wasm_hash,
+  const r = invoke(REGISTRY, who[0], [
+    "attest", "--attester", who[1], "--wasm_hash", full.wasm_hash,
     "--report-file-path", join(outDir, "report.contract.json"),
   ]);
   ok(`source builds to ${full.wasm_hash.slice(0, 8)}…, scanned and attested: ${report.reachable_high_plus} reachable high/critical`);
@@ -111,10 +113,14 @@ function scanAndAttest(dir, wasmHash) {
 step("1. The agent tries to pay the service before anyone has checked it");
 expectRefusal(2, "NotAttested");
 
-step("2. The attester scans version 1 and records the result");
+step("2. The first attester scans version 1; the vault requires two");
 const v1Hash = createHash("sha256").update(readFileSync(join(root, wasm("demo_payee")))).digest("hex");
 const v1 = scanAndAttest("demo-payee", v1Hash);
 txs.attestV1 = v1.tx;
+expectRefusal(8, "QuorumNotMet");
+
+step("The second attester builds and scans version 1 too");
+txs.attestV1Second = scanAndAttest("demo-payee", v1Hash, [second, secondAddr]).tx;
 txs.paid = pay().tx;
 if (balance() !== PAYMENT) throw new Error(`Payment did not arrive, balance is ${balance()}`);
 ok("payment of 10 XLM went through");
@@ -130,13 +136,13 @@ const shortcut = scanSource("demo-payee", newHash, { allowFail: true });
 if (shortcut.status === 0 || !shortcut.all.includes("Refusing")) throw new Error(`The mismatched source was not refused:\n${shortcut.all}`);
 ok("refused by the scanner: that source does not build to the deployed wasm");
 
-step("4. The attester scans version 2, which has a planted bug");
+step("4. One attester scans version 2, which has a planted bug: one finding is enough to veto");
 const v2 = scanAndAttest("demo-payee-v2", newHash);
 txs.attestV2 = v2.tx;
 expectRefusal(3, "FindingsReported");
 if (balance() !== PAYMENT) throw new Error("A refused payment changed the balance");
 
-const result = { ran_at: new Date().toISOString(), registry: REGISTRY, vault: gate, service: payee, attester: attesterAddr, v1_wasm: v1.hash, v2_wasm: v2.hash, transactions: txs };
+const result = { ran_at: new Date().toISOString(), registry: REGISTRY, vault: gate, service: payee, attesters: [attesterAddr, secondAddr], v1_wasm: v1.hash, v2_wasm: v2.hash, transactions: txs };
 writeFileSync(join(root, "demo", "last-run.json"), JSON.stringify(result, null, 2) + "\n");
 console.log("\nThe agent paid once, for code that had been checked, and never for code that had not.");
 console.log("Saved demo/last-run.json");
