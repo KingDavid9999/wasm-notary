@@ -2,7 +2,7 @@
 
 **AI agents that can only pay code that has been checked.** Built on Soroban for Stellar Hacks: Full Orbit.
 
-An agent's funds sit in a vault contract. It pays another contract only if the code that contract is running **right now** has a clean attestation from someone the owner trusts. If the payee upgrades, the clearance is gone until the new code is checked.
+An agent's funds sit in a vault contract. It pays another contract only if the code that contract is running **right now** has fresh, clean attestations from as many trusted attesters as the owner requires. If the payee upgrades, the clearance is gone until the new code is checked.
 
 > An attestation says "attester X ran ruleset R on wasm hash H and got this result". It is **not** proof that a contract is safe, and it complements audits rather than replacing them.
 
@@ -12,23 +12,24 @@ Agents on Stellar can now hold wallets and pay for services. Spending caps and a
 
 ## Live on testnet
 
-One run of `demo/run.mjs`:
+One run of `demo/run.mjs`, with a vault that requires **two** attesters:
 
 | Step | Result | Evidence |
 |---|---|---|
 | Agent pays the unchecked service | refused `NotAttested` | rejected in simulation, no transaction |
-| Version 1 scanned and attested | 0 reachable high/critical | [attest](https://stellar.expert/explorer/testnet/tx/55ee04b89efa7de7d863c215a2fbf516f3b4c4811f494589b44ef822d51fa87f) |
-| Agent pays 10 XLM | **paid** | [payment](https://stellar.expert/explorer/testnet/tx/4775b079b466ea988bf129f66ff21ac720b667f4685a2491f63f73d94d8cf2a2) |
-| Service upgrades to version 2 | next payment refused `NotAttested` | [upgrade](https://stellar.expert/explorer/testnet/tx/17d4757a28ef1e01495349cc7dbb0b1ec3d64842cfd0ba536b41a41bd8b94d63) |
-| Version 2 (planted missing-auth bug) scanned and attested | refused `FindingsReported` | [attest](https://stellar.expert/explorer/testnet/tx/55ddb2a271d286cd27d5a630ce689c48f218b2fe785850015b54e584c3bbca28) |
+| First attester builds and scans version 1 | payment refused `QuorumNotMet` | [attest](https://stellar.expert/explorer/testnet/tx/3d7db4adc1f78ba07702672b8560687b9b9eee3bb1244f8d68b6a02796dea7ed) |
+| Second attester does the same | **10 XLM paid** | [attest](https://stellar.expert/explorer/testnet/tx/0c4fadd6aa1e166fefd90e0de47191e2ad30f34d2afd7e46f8681f3f5f916128), [payment](https://stellar.expert/explorer/testnet/tx/03c085dade48d29d50d699cdde0dd23d8c87f7fc1e2fdbc2aaaf70df63bcc3c0) |
+| Service upgrades to version 2 | refused `NotAttested` | [upgrade](https://stellar.expert/explorer/testnet/tx/cfa89b1f3ab1b4274d0f48711ae0f168067aed8fb34b33d48c95c1a0b39cffa5) |
+| Old clean source offered for the new code | scanner refuses: it does not build to that wasm | local check, no transaction |
+| Version 2 (planted missing-auth bug) scanned | refused `FindingsReported` | [attest](https://stellar.expert/explorer/testnet/tx/b14537d0c037b98fca79d7a44e9609e42a22eca9502a1b353668276585600f21) |
 
 ![Terminal output of the demo run](docs/demo-run.png)
 
 | Contract | ID |
 |---|---|
 | Attestation registry | [`CAG2SEREBRTRZB4RSUARBCTHBNDSDPKK66HURM7NMPEEHMOFKHIQ6KJ7`](https://lab.stellar.org/r/testnet/contract/CAG2SEREBRTRZB4RSUARBCTHBNDSDPKK66HURM7NMPEEHMOFKHIQ6KJ7) |
-| Agent vault (gate) from that run | [`CDDH7CN6UAYKBBLIKNHE7RT3RZQSSWPTGZ4BQREEWKIVISQDFD7NK4YR`](https://lab.stellar.org/r/testnet/contract/CDDH7CN6UAYKBBLIKNHE7RT3RZQSSWPTGZ4BQREEWKIVISQDFD7NK4YR) |
-| Demo service from that run | [`CDTAPXZNANIFKIT2XG5RFLVQXE3NTNE6B76XVL7QKFNWUUJ6DEJJOCYG`](https://lab.stellar.org/r/testnet/contract/CDTAPXZNANIFKIT2XG5RFLVQXE3NTNE6B76XVL7QKFNWUUJ6DEJJOCYG) |
+| Agent vault (gate) from that run | [`CADS73ZMEYKVE6Q2CVWYKELV52KOM32P2BC4CNXO26MCVL3UZNPEKEZT`](https://lab.stellar.org/r/testnet/contract/CADS73ZMEYKVE6Q2CVWYKELV52KOM32P2BC4CNXO26MCVL3UZNPEKEZT) |
+| Demo service from that run | [`CDXXSRUVSQWCMSALYXCZLBBWENPODVWA3SB5AFGD5PGLPVOXSJMDDDKI`](https://lab.stellar.org/r/testnet/contract/CDXXSRUVSQWCMSALYXCZLBBWENPODVWA3SB5AFGD5PGLPVOXSJMDDDKI) |
 
 ## How to run
 
@@ -59,8 +60,9 @@ The first reads testnet and should print `ATTESTED` with `report file: matches`.
 ## How it works
 
 1. **Scan** (`scanner/`): six built-in Soroban checks plus reachability analysis that marks each finding `reachable`, `unreachable` or `unknown`, with the call path. SARIF 2.1.0 from other tools can be merged in.
-2. **Attest** (`contracts/registry`): the report's SHA-256 and finding counts are stored per (wasm hash, attester). The attester must authorize.
-3. **Gate** (`contracts/gate`): at payment time the vault reads the payee's wasm hash and asks the registry. It refuses if no trusted attester has a record, if it is too old, if any trusted attester reports a reachable high/critical finding, if the payee is not a Wasm contract, or if a per-payment or daily cap would be exceeded. The owner sets attesters and limits and can withdraw at any time.
+2. **Tie it to the wasm:** `scan --build` compiles the scanned source and refuses unless it produces the wasm hash being attested. It also refuses local code the scanner would not see. `verify --source` lets anyone repeat the check.
+3. **Attest** (`contracts/registry`): the report's SHA-256 and finding counts are stored per (wasm hash, attester). The attester must authorize.
+4. **Gate** (`contracts/gate`): at payment time the vault reads the payee's wasm hash and asks the registry. It pays only if at least `min_attestations` different trusted attesters have a fresh clean record and none reports a reachable high/critical finding. It also enforces per-payment and daily caps, and refuses payees that are not Wasm contracts. The owner sets the policy and can withdraw at any time.
 
 Rules and the reachability method: [scanner/README.md](scanner/README.md).
 
@@ -76,13 +78,14 @@ The MCP server holds no keys, reads and writes only inside its root, and will no
 
 ## Tests
 
-    cargo test                       # 11 registry + 7 gate
-    cd scanner && npm test           # 92 scanner and MCP tests
+    cargo test                       # 11 registry + 9 gate
+    cd scanner && npm test           # 98 scanner and MCP tests
 
 ## Limits and unfinished work
 
-- The vault enforces whom the owner chooses to believe. In the demo the attester is the demo's own key.
-- Nothing proves a wasm was built from the scanned source; the attester asserts that.
+- The vault enforces whom the owner chooses to believe. In the demo both attesters are the demo's own keys, so it shows the mechanism, not independent review.
+- A contract cannot compile source, so attesters assert the source-to-wasm link. An attester can skip the tool; others can catch that by rebuilding (`verify --source`), and owners can require several attesters. Matching hashes need the same rustc and Stellar CLI versions.
+- `--build` runs build scripts and macros of dependencies, so build only source you would run. Third-party crates are not scanned.
 - Only the payee's own code is checked, not the contracts it calls.
 - The checks are heuristics with false positives and negatives. Reachability is name-based and conservative.
 - SARIF import is tested with hand-written samples only.
