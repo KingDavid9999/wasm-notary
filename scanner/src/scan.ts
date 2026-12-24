@@ -2,7 +2,8 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseSarif, type Finding, type Severity } from "./sarif.js";
-import { buildReport, type BuiltReport } from "./report.js";
+import { buildReport, normalizeWasmHash, type BuiltReport } from "./report.js";
+import { buildFromSource } from "./build.js";
 import { analyzeReachability } from "./reachability.js";
 import { loadManifests, loadRustSources } from "./sources.js";
 import { BUILTIN_RULESET, BUILTIN_TOOL, runBuiltinRules } from "./rules.js";
@@ -13,7 +14,10 @@ export interface ScanOptions {
   sarifPath?: string;
   /** Run the built-in checks (the `scan` command). */
   builtin: boolean;
-  wasmHash: string;
+  /** Required unless `build` is set; with `build` it is the hash the source must produce. */
+  wasmHash?: string;
+  /** Compile the source and refuse if it does not produce `wasmHash`. */
+  build?: boolean;
   ruleset?: string;
   uri?: string;
   stripPrefix?: string;
@@ -45,8 +49,23 @@ export function buildScan(o: ScanOptions): BuiltReport {
     ({ findings, analysis } = analyzeReachability(findings, sources));
   }
 
-  const ruleset = o.ruleset ?? `${BUILTIN_RULESET}+reach-0.1${o.sarifPath ? "+sarif" : ""}`;
-  return buildReport({ findings, tools, ruleset, wasmHash: o.wasmHash, reportUri: o.uri, analysis });
+  let wasmHash = o.wasmHash === undefined ? undefined : normalizeWasmHash(o.wasmHash);
+  let build;
+  if (o.build) {
+    if (!o.sourceDir) throw new Error("--build needs --source");
+    const { wasm_hash, ...info } = buildFromSource(o.sourceDir);
+    if (wasmHash !== undefined && wasmHash !== wasm_hash) {
+      throw new Error(
+        `Refusing: this source builds to ${wasm_hash}, not ${wasmHash}. Either it is not the deployed code, or your rustc or Stellar CLI version differs.`,
+      );
+    }
+    wasmHash = wasm_hash;
+    build = info;
+  }
+  if (wasmHash === undefined) throw new Error("A wasm hash is required");
+
+  const ruleset = o.ruleset ?? `${BUILTIN_RULESET}+reach-0.1${build ? "+build" : ""}${o.sarifPath ? "+sarif" : ""}`;
+  return buildReport({ findings, tools, ruleset, wasmHash, reportUri: o.uri, analysis, build });
 }
 
 export function writeReport(built: BuiltReport, outDir: string): { full: string; contract: string } {

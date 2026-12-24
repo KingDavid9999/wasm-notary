@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { Networks, rpc, StrKey } from "@stellar/stellar-sdk";
+import { buildFromSource } from "./build.js";
 import { createChainReader } from "./chain.js";
 import { EXIT_CODES, verifyContract, type VerifyResult } from "./verify.js";
 
@@ -16,12 +17,14 @@ Options:
   --attester <address>          an attester you trust; repeatable, at least one
   --registry <C...>             attestation registry (default: the testnet deployment)
   --report <report.full.json>   check a report file against the on-chain report_hash
+  --source <contract crate dir> rebuild it and check the deployed wasm really comes from it
   --rpc-url <url>               default: ${DEFAULT_RPC}
   --network-passphrase <text>   default: testnet
   --json                        machine-readable output
 
 Exit codes: 0 attested, no reachable high/critical findings reported; 2 no attestation;
-3 reachable high/critical findings reported; 4 report file does not match; 1 error.
+3 reachable high/critical findings reported; 4 report file does not match;
+5 --source does not build to the deployed wasm; 1 error.
 `;
 
 const MESSAGES = {
@@ -62,6 +65,7 @@ export async function runVerify(argv: string[]): Promise<number> {
       registry: { type: "string", default: DEFAULT_REGISTRY },
       attester: { type: "string", multiple: true },
       report: { type: "string" },
+      source: { type: "string" },
       "rpc-url": { type: "string", default: DEFAULT_RPC },
       "network-passphrase": { type: "string", default: Networks.TESTNET },
       json: { type: "boolean", default: false },
@@ -90,7 +94,19 @@ export async function runVerify(argv: string[]): Promise<number> {
     report: values.report ? readFileSync(values.report) : undefined,
   });
 
-  if (values.json) console.log(JSON.stringify(result, null, 2));
-  else print(result);
-  return EXIT_CODES[result.verdict];
+  const built = values.source ? buildFromSource(values.source) : undefined;
+  const sourceMatches = built ? built.wasm_hash === result.wasm_hash : undefined;
+
+  if (values.json) console.log(JSON.stringify({ ...result, source_matches: sourceMatches }, null, 2));
+  else {
+    print(result);
+    if (built) {
+      console.log(
+        sourceMatches
+          ? "SOURCE MATCHES: rebuilding the source produced the wasm this contract is running."
+          : `SOURCE MISMATCH: the source builds to ${built.wasm_hash} (check your rustc and Stellar CLI versions).`,
+      );
+    }
+  }
+  return sourceMatches === false ? 5 : EXIT_CODES[result.verdict];
 }

@@ -4,6 +4,7 @@
 // Every run creates fresh testnet identities, so it can be repeated.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -85,19 +86,25 @@ function expectRefusal(code, name) {
   ok(`refused: ${name} (contract error #${code})`);
 }
 
-function scanAndAttest(dir, file) {
+// --build compiles the source and refuses unless it produces exactly the wasm being attested.
+function scanSource(dir, wasmHash, opts) {
+  return exec(
+    process.execPath,
+    [join("scanner", "dist", "cli.js"), "scan", "--source", join("contracts", dir), "--build", "--wasm-hash", wasmHash, "--out-dir", join(out, dir)],
+    opts,
+  );
+}
+
+function scanAndAttest(dir, wasmHash) {
   const outDir = join(out, dir);
-  exec(process.execPath, [
-    join("scanner", "dist", "cli.js"), "scan",
-    "--source", join("contracts", dir), "--wasm", wasm(file), "--out-dir", outDir,
-  ]);
+  scanSource(dir, wasmHash);
   const full = JSON.parse(readFileSync(join(root, outDir, "report.full.json"), "utf8"));
   const report = JSON.parse(readFileSync(join(root, outDir, "report.contract.json"), "utf8"));
   const r = invoke(REGISTRY, attester, [
     "attest", "--attester", attesterAddr, "--wasm_hash", full.wasm_hash,
     "--report-file-path", join(outDir, "report.contract.json"),
   ]);
-  ok(`scanned and attested ${full.wasm_hash.slice(0, 8)}…: ${report.reachable_high_plus} reachable high/critical`);
+  ok(`source builds to ${full.wasm_hash.slice(0, 8)}…, scanned and attested: ${report.reachable_high_plus} reachable high/critical`);
   return { hash: full.wasm_hash, tx: r.tx, findings: report.reachable_high_plus };
 }
 
@@ -105,7 +112,8 @@ step("1. The agent tries to pay the service before anyone has checked it");
 expectRefusal(2, "NotAttested");
 
 step("2. The attester scans version 1 and records the result");
-const v1 = scanAndAttest("demo-payee", "demo_payee");
+const v1Hash = createHash("sha256").update(readFileSync(join(root, wasm("demo_payee")))).digest("hex");
+const v1 = scanAndAttest("demo-payee", v1Hash);
 txs.attestV1 = v1.tx;
 txs.paid = pay().tx;
 if (balance() !== PAYMENT) throw new Error(`Payment did not arrive, balance is ${balance()}`);
@@ -117,10 +125,14 @@ txs.upgrade = invoke(payee, owner, ["upgrade", "--new_wasm_hash", newHash]).tx;
 ok(`now running ${newHash.slice(0, 8)}…`);
 expectRefusal(2, "NotAttested");
 
+step("A shortcut is tried: pass off the clean version 1 source as the new code");
+const shortcut = scanSource("demo-payee", newHash, { allowFail: true });
+if (shortcut.status === 0 || !shortcut.all.includes("Refusing")) throw new Error(`The mismatched source was not refused:\n${shortcut.all}`);
+ok("refused by the scanner: that source does not build to the deployed wasm");
+
 step("4. The attester scans version 2, which has a planted bug");
-const v2 = scanAndAttest("demo-payee-v2", "demo_payee_v2");
+const v2 = scanAndAttest("demo-payee-v2", newHash);
 txs.attestV2 = v2.tx;
-if (v2.hash !== newHash) throw new Error("Scanned wasm is not the wasm that was uploaded");
 expectRefusal(3, "FindingsReported");
 if (balance() !== PAYMENT) throw new Error("A refused payment changed the balance");
 

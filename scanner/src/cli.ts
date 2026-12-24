@@ -19,6 +19,8 @@ verify  checks a deployed contract against the on-chain registry (node dist/cli.
 
 Options:
   --source <dir>          Rust source root (required for scan; enables reachability for report)
+  --build                 compile --source and refuse unless it produces the given wasm hash
+                          (needs Rust and Stellar CLI; compiling runs build scripts and macros)
   --sarif <file>          SARIF 2.1.0 results from another analyzer (required for report)
   --wasm <file>           the compiled contract; its SHA-256 is the wasm hash
   --wasm-hash <hex>       the wasm hash directly (64 hex characters)
@@ -42,6 +44,10 @@ function parseArgs(argv: string[]): { command: string; flags: Map<string, string
   for (let i = 0; i < rest.length; i++) {
     const arg = rest[i] as string;
     if (!arg.startsWith("--")) throw new Error(`Unexpected argument: ${arg}`);
+    if (arg === "--build") {
+      flags.set(arg, ["true"]);
+      continue;
+    }
     const value = rest[i + 1];
     if (value === undefined || value.startsWith("--")) throw new Error(`Missing value for ${arg}`);
     const list = flags.get(arg) ?? [];
@@ -127,7 +133,9 @@ function run(argv: string[]): number {
   const sarifPath = one(flags, "--sarif", command === "report");
   const sourceDir = one(flags, "--source", command === "scan");
   if (command === "report") one(flags, "--ruleset", true); // report needs an explicit label
-  const wasmHash = resolveWasmHash(flags);
+  const build = flags.has("--build");
+  // With --build the source decides the hash; a given hash becomes the value it must match.
+  const wasmHash = build && !flags.has("--wasm") && !flags.has("--wasm-hash") ? undefined : resolveWasmHash(flags);
   const outDir = one(flags, "--out-dir", false) ?? ".";
   const uri = one(flags, "--uri", false);
   const stripPrefix = one(flags, "--strip-prefix", false);
@@ -138,6 +146,7 @@ function run(argv: string[]): number {
     sarifPath,
     builtin: command === "scan",
     wasmHash,
+    build,
     ruleset: one(flags, "--ruleset", false),
     uri,
     stripPrefix,

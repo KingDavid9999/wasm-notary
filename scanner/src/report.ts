@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Finding, Severity } from "./sarif.js";
 import type { ReachabilityAnalysis } from "./reachability.js";
+import type { BuildInfo } from "./build.js";
 
 export const REPORT_SCHEMA = "wasm-notary/report@0.1";
 
@@ -26,6 +27,8 @@ export interface FullReport {
   high_plus_reachability: { reachable: number; unreachable: number; unknown: number };
   /** How reachability was decided; absent when no source was analyzed. */
   reachability_analysis?: ReachabilityAnalysis;
+  /** Present when the scanned source was compiled and produced exactly this wasm. */
+  build?: Omit<BuildInfo, "wasm_hash">;
   findings: Finding[];
 }
 
@@ -48,6 +51,7 @@ export interface BuildInput {
   wasmHash: string;
   reportUri?: string;
   analysis?: ReachabilityAnalysis;
+  build?: Omit<BuildInfo, "wasm_hash">;
 }
 
 export interface BuiltReport {
@@ -153,6 +157,7 @@ export function buildReport(input: BuildInput): BuiltReport {
     counts,
     high_plus_reachability,
     reachability_analysis: input.analysis,
+    build: input.build,
     findings,
   };
 

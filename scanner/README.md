@@ -46,6 +46,14 @@ Tools: `scan_contract`, `get_attestation`, `verify_contract`. Example client ent
 
 The server holds no keys and submits nothing. It only reads and writes inside `WASM_NOTARY_ROOT`. The registry (`WASM_NOTARY_REGISTRY`) and RPC URL (`WASM_NOTARY_RPC_URL`) come from the environment, not from the agent, and when a trusted list is set the agent cannot add attesters.
 
+## Tie the report to the wasm
+
+    node dist/cli.js scan --source ../contracts/demo-payee --build --wasm-hash <deployed hash> --out-dir out
+
+`--build` compiles the source and refuses unless it produces that hash. It also refuses local code from outside the source folder, build scripts, `include!` and `#[path]`, so nothing from your project is compiled without being scanned. Third-party crates are not scanned. The report records the source hash and the rustc and Stellar CLI versions.
+
+Anyone can repeat the check: `verify ... --source <contract crate dir>`. A matching hash needs the same compiler and CLI versions. Compiling runs build scripts and macros, so only build source you would run; the MCP server does not build.
+
 ## Built-in checks
 
 Heuristics over a token-level view of the source and the call graph. They catch common mechanical mistakes; they do not prove anything. Expect false positives and false negatives (for example, storage handles passed around in variables, or auth done in a way the checks do not know about).
