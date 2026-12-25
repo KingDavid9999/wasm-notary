@@ -44,7 +44,7 @@ Tools: `scan_contract`, `get_attestation`, `verify_contract`. Example client ent
       }
     }
 
-The server holds no keys and submits nothing. It only reads and writes inside `WASM_NOTARY_ROOT`. The registry (`WASM_NOTARY_REGISTRY`) and RPC URL (`WASM_NOTARY_RPC_URL`) come from the environment, not from the agent, and when a trusted list is set the agent cannot add attesters.
+The server holds no keys, and submits nothing unless you configure payments (below). It only reads and writes inside `WASM_NOTARY_ROOT`. The registry (`WASM_NOTARY_REGISTRY`) and RPC URL (`WASM_NOTARY_RPC_URL`) come from the environment, not from the agent, and when a trusted list is set the agent cannot add attesters.
 
 ## Tie the report to the wasm
 
@@ -53,6 +53,12 @@ The server holds no keys and submits nothing. It only reads and writes inside `W
 `--build` compiles the source and refuses unless it produces that hash. It also refuses local code from outside the source folder, build scripts, `include!` and `#[path]`, so nothing from your project is compiled without being scanned. Third-party crates are not scanned. The report records the source hash and the rustc and Stellar CLI versions.
 
 Anyone can repeat the check: `verify ... --source <contract crate dir>`. A matching hash needs the same compiler and CLI versions. Compiling runs build scripts and macros, so only build source you would run; the MCP server does not build.
+
+## Letting an agent pay
+
+    node ../demo/setup-agent.mjs
+
+This creates a testnet vault and writes `demo/out/agent.json`. When `WASM_NOTARY_AGENT_CONFIG` points to it, the server adds `check_payee` and `pay_service`. The server still holds no keys: it runs the Stellar CLI with the identity the owner named, and only the vault's `check` and `pay`. The vault contract enforces clearance and limits, so instructions to the model cannot override them.
 
 ## Built-in checks
 

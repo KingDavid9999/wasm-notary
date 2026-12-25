@@ -2,7 +2,8 @@
  * MCP server (stdio) exposing wasm-notary to AI agents.
  *
  * Safety choices, because the caller is a model that can be prompt-injected:
- *  - nothing is signed or submitted; the server holds no keys
+ *  - the server holds no keys; by default nothing is signed or submitted
+ *  - payments are possible only if the owner configures a vault and a CLI identity
  *  - files are only read or written inside WASM_NOTARY_ROOT (default: the working directory)
  *  - the registry and RPC URL come from the environment, never from tool arguments
  *  - if WASM_NOTARY_TRUSTED_ATTESTERS is set, the agent cannot trust anyone else
@@ -12,6 +13,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StrKey } from "@stellar/stellar-sdk";
 import { z } from "zod";
+import { registerPaymentTools, type PaymentConfig } from "./pay.js";
 import { sha256Hex, normalizeWasmHash } from "./report.js";
 import { buildScan, writeReport } from "./scan.js";
 import { verifyContract, type ChainReader } from "./verify.js";
@@ -21,6 +23,8 @@ export interface ServerConfig {
   registryId: string;
   trustedAttesters: string[];
   chain: ChainReader;
+  /** Payment tools exist only when the owner configured a vault and identity. */
+  payments?: PaymentConfig;
 }
 
 const MAX_FINDINGS = 50;
@@ -134,5 +138,6 @@ export function createServer(config: ServerConfig): McpServer {
     },
   );
 
+  if (config.payments) registerPaymentTools(server, config.payments);
   return server;
 }
