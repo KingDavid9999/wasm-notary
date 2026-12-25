@@ -1,0 +1,56 @@
+name: ci
+
+on:
+  push:
+    branches: [main, ci]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Contract and scanner tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Rust
+        run: rustup update stable --no-self-update && rustup default stable
+      - name: Contract tests
+        run: cargo test --locked
+      - name: Scanner and MCP tests
+        working-directory: scanner
+        run: npm ci && npm test
+
+  demo:
+    name: Live testnet demo
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Rust
+        run: rustup update stable --no-self-update && rustup default stable && rustup target add wasm32v1-none
+      - uses: stellar/stellar-cli@v30.1.0
+      - name: Build contracts
+        run: stellar contract build
+      - name: Build scanner
+        working-directory: scanner
+        run: npm ci && npm run build
+      - name: Refused, paid, upgraded, refused
+        shell: bash
+        run: |
+          {
+            echo '## Live testnet demo'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          node demo/run.mjs 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
