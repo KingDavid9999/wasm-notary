@@ -101,7 +101,7 @@ The server holds no keys: it runs the Stellar CLI with the identity the owner na
 ## Limits and unfinished work
 
 - The vault enforces whom the owner chooses to believe. In the demo both attesters are the demo's own keys, so it shows the mechanism, not independent review.
-- A contract cannot compile source, so attesters assert the source-to-wasm link. An attester can skip the tool; others can catch that by rebuilding (`verify --source`), and owners can require several attesters. Matching hashes need the same rustc and Stellar CLI versions.
+- A contract cannot compile source, so attesters assert the source-to-wasm link. An attester can skip the tool; others can catch that by rebuilding (`verify --source`), and owners can require several attesters. Matching hashes need the same rustc and Stellar CLI versions. With rustc 1.98.0 and CLI 30.1.0, the demo service contracts built to identical hashes on Windows and on a Linux CI runner.
 - `--build` runs build scripts and macros of dependencies, so build only source you would run. Third-party crates are not scanned.
 - Only the payee's own code is checked, not the contracts it calls.
 - The checks are heuristics with false positives and negatives. Reachability is name-based and conservative.
