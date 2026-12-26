@@ -4,6 +4,8 @@
 
 An agent's funds sit in a vault contract. It pays another contract only if the code that contract is running **right now** has fresh, clean attestations from as many trusted attesters as the owner requires. If the payee upgrades, the clearance is gone until the new code is checked.
 
+[![ci](https://github.com/KingDavid9999/wasm-notary/actions/workflows/ci.yml/badge.svg)](https://github.com/KingDavid9999/wasm-notary/actions/workflows/ci.yml)
+
 > An attestation says "attester X ran ruleset R on wasm hash H and got this result". It is **not** proof that a contract is safe, and it complements audits rather than replacing them.
 
 ## The problem
@@ -106,8 +108,7 @@ The server holds no keys: it runs the Stellar CLI with the identity the owner na
 - SARIF import is tested with hand-written samples only.
 - The contracts are unaudited. Testnet only.
 - An agent with its own terminal access could use the CLI identity directly. The funds are in the vault, so it is still bound by the vault's rules.
-- Not built: x402 payments.
-- Attestations are persistent entries extended for about 60 days (assuming 5 s ledgers); anyone can call `bump`.
+- The vault pays on-chain contracts only. It does not pay HTTP services through x402, which have no on-chain code to check.entries extended for about 60 days (assuming 5 s ledgers); anyone can call `bump`.
 
 ## Related work
 
