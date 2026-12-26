@@ -38,7 +38,7 @@ jobs:
         with:
           node-version: 22
       - name: Rust
-        run: rustup update stable --no-self-update && rustup default stable && rustup target add wasm32v1-none
+        run: rustup toolchain install 1.98.0 --target wasm32v1-none && rustup default 1.98.0
       - uses: stellar/stellar-cli@v30.1.0
       - name: Build contracts
         run: stellar contract build
